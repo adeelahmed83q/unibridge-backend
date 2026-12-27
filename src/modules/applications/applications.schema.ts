@@ -31,11 +31,9 @@ export const createApplicationSchema = z.object({
     .regex(/^[+\d\s()-]+$/, 'Phone number contains invalid characters'),
 });
 
-export const updateApplicationSchema = createApplicationSchema
-  .partial()
-  .refine((data) => Object.keys(data).length > 0 || true, {
-    message: 'Provide at least one field to update',
-  });
+// All fields are optional here so picture-only PATCH updates pass validation;
+// the service ensures at least one field or a new file is provided.
+export const updateApplicationSchema = createApplicationSchema.partial();
 
 export const updateStatusSchema = z.object({
   status: z.enum(APPLICATION_STATUSES, {
