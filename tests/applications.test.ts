@@ -15,6 +15,9 @@ const mockPrisma = vi.hoisted(() => ({
   statusHistory: {
     create: vi.fn(),
   },
+  user: {
+    findMany: vi.fn().mockResolvedValue([]),
+  },
   $transaction: vi.fn(),
 }));
 

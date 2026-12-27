@@ -102,6 +102,10 @@ export async function listApplications(
     where.status = query.status;
   }
 
+  if (user.role === 'UNIVERSITY' && query.agentId) {
+    where.agentId = query.agentId;
+  }
+
   if (query.search) {
     const q = query.search;
     const searchConditions: Prisma.ApplicationWhereInput[] = [
@@ -124,7 +128,7 @@ export async function listApplications(
 
   const skip = (query.page - 1) * query.limit;
 
-  const [items, total, stats] = await Promise.all([
+  const [items, total, stats, agents] = await Promise.all([
     prisma.application.findMany({
       where,
       select: applicationSelect,
@@ -134,6 +138,13 @@ export async function listApplications(
     }),
     prisma.application.count({ where }),
     getScopedStats(baseScope),
+    user.role === 'UNIVERSITY'
+      ? prisma.user.findMany({
+          where: { role: 'AGENT' },
+          select: { id: true, name: true, email: true },
+          orderBy: { name: 'asc' },
+        })
+      : Promise.resolve([]),
   ]);
 
   return {
@@ -145,6 +156,7 @@ export async function listApplications(
       totalPages: Math.max(1, Math.ceil(total / query.limit)),
     },
     stats,
+    agents,
   };
 }
 
@@ -215,7 +227,7 @@ export async function updateApplication(
 ) {
   const existing = await prisma.application.findUnique({
     where: { id },
-    select: { id: true, agentId: true, pictureUrl: true },
+    select: { id: true, agentId: true, pictureUrl: true, status: true },
   });
 
   if (!existing) {
@@ -224,6 +236,12 @@ export async function updateApplication(
 
   if (existing.agentId !== user.sub) {
     throw AppError.forbidden('You can only edit applications submitted by your account.');
+  }
+
+  if (existing.status === 'ACCEPTED' || existing.status === 'REJECTED') {
+    throw AppError.badRequest(
+      `This application has already been ${existing.status.toLowerCase()} and can no longer be edited.`
+    );
   }
 
   let newPictureUrl: string | undefined;
@@ -308,7 +326,7 @@ export async function updateApplicationStatus(
 export async function deleteApplication(user: AuthTokenPayload, id: string): Promise<void> {
   const existing = await prisma.application.findUnique({
     where: { id },
-    select: { id: true, agentId: true, pictureUrl: true },
+    select: { id: true, agentId: true, pictureUrl: true, status: true },
   });
 
   if (!existing) {
@@ -317,6 +335,12 @@ export async function deleteApplication(user: AuthTokenPayload, id: string): Pro
 
   if (existing.agentId !== user.sub) {
     throw AppError.forbidden('You can only delete applications submitted by your account.');
+  }
+
+  if (existing.status === 'ACCEPTED' || existing.status === 'REJECTED') {
+    throw AppError.badRequest(
+      `This application has already been ${existing.status.toLowerCase()} and can no longer be deleted.`
+    );
   }
 
   await prisma.application.delete({ where: { id } });
